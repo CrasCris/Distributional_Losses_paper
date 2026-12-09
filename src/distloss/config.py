@@ -29,7 +29,7 @@ OUTPUTS_DIR = _env_path("DISTLOSS_OUTPUTS", ROOT / "outputs")
 # ── design (identical for every experiment) ──────────────────────────────────────────────────────────────────────
 HORIZON = 7                      # H: forecast steps
 CONTEXT = 60                     # longest history a window holds (left-padded with NaN)
-MIN_CONTEXT = 30                 # shortest history; also the window of s_w in the GR-KL calibration
+MIN_CONTEXT = 30                 # shortest history (a window has 30 to 60 observed steps)
 BATCH_SIZE = 128                 # training batch; also B of the TOR threshold
 CLIP_NORM = 1.0
 EPOCHS = 300                     # long protocol: no early stopping, the best validation epoch is kept

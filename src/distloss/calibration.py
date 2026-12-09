@@ -11,7 +11,6 @@ import torch  # noqa: F401  (before numpy: see distloss/__init__.py)
 import numpy as np
 from scipy.special import expit
 
-from distloss.config import MIN_CONTEXT
 from distloss.losses import fit_residuals, residual_logpdf
 from distloss.models import EPS_SD
 
@@ -19,11 +18,10 @@ FAMILIES = ("normal", "laplace", "jsu")
 
 
 def window_inputs(X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(s_w, last value) of windows X (N, T): the standard deviation of their last 30 steps (the scale covariate of the
-    calibration, as in the article; the students normalise with the whole window, see distloss.models) and the
-    persistence forecast."""
-    last = X[:, -MIN_CONTEXT:].astype(np.float64)
-    return last.std(1) + EPS_SD, last[:, -1:]
+    """(s_w, last value) of windows X (N, T) left-padded with NaN: the standard deviation of all their observed steps,
+    the s_w the students normalise with (distloss.models.window_stats), and the persistence forecast."""
+    X = X.astype(np.float64)
+    return np.nanstd(X, axis=1) + EPS_SD, X[:, -1:]
 
 
 def fit_teacher(split: dict, family: str) -> dict:

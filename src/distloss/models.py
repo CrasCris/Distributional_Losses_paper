@@ -27,7 +27,8 @@ How a student reads a window and forecasts (all losses):
 Normalisation. The runs of the article took m_w and s_w from the last 30 steps only and passed the older steps through
 asinh. A later pilot (LSTM, TOR and GR-KL Laplace, type-matched corpus, seeds 42-46) gave a lower error with the
 statistics of the whole window and no asinh (mean MAE over the five datasets about 2 % lower, 5/5 seeds, with both
-losses; removing asinh alone changed nothing), so the students here normalise with the whole window.
+losses; removing asinh alone changed nothing), so the students here normalise with the whole window. The GR-KL
+calibration of the teacher (distloss.calibration) uses the same s_w.
 
 Implementation note. ``Student`` is the base network and ``TakamotoStudent`` adds GR-KL's third head. They are built in
 the order of the original code, so a seed gives the same initial weights as in the runs of the article, and module and
