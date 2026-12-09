@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the article."
+title: "Distributional_Losses_paper: distributional distillation losses for ~1,000-parameter forecasting students, trained as in Takamoto et al. (2020)"
+type: software
+license: MIT
+version: 1.0.0
+authors:
+  - family-names: Diaz-Garces
+    given-names: Cristian
+  - family-names: Ríos-Gutiérrez
+    given-names: Andrés
+  - family-names: Romo-Bucheli
+    given-names: David

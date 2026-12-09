@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# Environments
+.venv/
+venv/
+
+# Data (downloaded and rebuilt with `python -m distloss data download` / `data prepare`): not in git
+/data/
+
+# Corpora, teacher labels, splits and calibration fits (rebuilt): not in git
+/cache/
+
+# Trained students, logs and metrics: not in git
+/outputs/
+*.pth
+*.pt
+*.lock
+*.tmp
+*.part
+
+# Editors / OS
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db

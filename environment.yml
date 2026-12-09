@@ -1,0 +1,27 @@
+# conda env create -f environment.yml && conda activate distloss
+# The versions are those the experiments were run with (Python 3.11, Windows 11, CUDA 11.8).
+# GPU (recommended): after creating the environment,
+#   pip install --force-reinstall torch==2.7.1 --index-url https://download.pytorch.org/whl/cu118
+name: distloss
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - numpy==1.26.4
+      - pandas==2.2.3
+      - scipy==1.17.1
+      - torch==2.7.1
+      - torchdiffeq==0.2.5
+      - scikit-learn==1.9.0
+      - PyYAML==6.0.3
+      - transformers==4.51.3
+      - chronos-forecasting==2.2.2
+      - huggingface-hub==0.36.2
+      - safetensors==0.8.0
+      - accelerate==1.13.0
+      - einops==0.8.2
+      - pyreadstat==1.3.6
+      - requests==2.34.2
+      - -e .

@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "distloss"
+version = "1.0.0"
+description = "Distributional distillation losses (TOR, Batch-KL, GR-KL) for ~1,000-parameter forecasting students, as in Takamoto et al. (2020)"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11,<3.12"
+authors = [{ name = "Cristian Diaz-Garces" }]
+# The pinned versions live in environment.yml (the results were obtained with them).
+dependencies = []
+
+[project.scripts]
+distloss = "distloss.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"distloss.data" = ["*.csv"]
+"distloss.third_party.time_moe_datasets" = ["LICENSE"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+extend-exclude = ["src/distloss/third_party"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "D"]   # no import sorting: torch must stay before numpy
+ignore = [
+    "D100", "D104", "D105", "D107",   # module/package/magic/init docstrings
+    "D203", "D213",                   # pick D211 / D212
+    "D401",                           # first line in imperative mood
+    "D205", "D209", "D403", "D301",   # free-form multi-line docstrings
+    "E741",                           # `l` is the loss in the loops over losses
+    "E402",                           # torch must be imported before numpy (see distloss/__init__.py)
+    "B023",                           # loop-bound lambdas are bound explicitly with default arguments
+]
+
+[tool.ruff.lint.per-file-ignores]
+"src/distloss/cli.py" = ["D103"]          # the handlers of the subcommands (documented by their --help)
+
+[tool.ruff.lint.isort]
+known-first-party = ["distloss"]
