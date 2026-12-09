@@ -19,8 +19,9 @@ FAMILIES = ("normal", "laplace", "jsu")
 
 
 def window_inputs(X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(s_w, last value) of windows X (N, T): the standard deviation of their last 30 steps (the scale the students
-    use) and the persistence forecast."""
+    """(s_w, last value) of windows X (N, T): the standard deviation of their last 30 steps (the scale covariate of the
+    calibration, as in the article; the students normalise with the whole window, see distloss.models) and the
+    persistence forecast."""
     last = X[:, -MIN_CONTEXT:].astype(np.float64)
     return last.std(1) + EPS_SD, last[:, -1:]
 

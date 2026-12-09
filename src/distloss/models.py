@@ -13,8 +13,8 @@ GR-KL adds the dispersion floor and a third head (LSTM 1 133, ODE 1 161).
 How a student reads a window and forecasts (all losses):
 
   * a window x is a row of up to 60 values, left-padded with NaN, with at least 30 observed. It is expressed in units
-    of the mean m_w and standard deviation s_w of its last 30 steps (no affine parameters); older steps enter in those
-    units through asinh;
+    of the mean m_w and standard deviation s_w of all its observed steps (30 to 60), with no affine parameters and no
+    other transformation (RevIN without its affine part);
   * the body (LSTM or ODE) gives a feature h; linear heads give u_k = head_k(h) for the H steps;
   * the heads are read as values, as in Takamoto et al. (2020): R_s = m_w + s_w u_1 and R_d = m_w + s_w u_2
     (no skip connection from the last observed value: u = 0 is the window mean, not persistence);
@@ -24,10 +24,15 @@ How a student reads a window and forecasts (all losses):
   * forecast: (R_s + R_d) / 2 for every loss with a teacher (Takamoto's suggestion), R_s for the controls without a
     teacher (there is no R_d to train).
 
-Implementation note. ``Student`` is the base network of the original code, whose heads are changes from the last value
-(y_last + s_w u); ``TakamotoStudent`` reads them as values by adding m_w - y_last, exactly as the runs of the article
-did, so that a seed gives the same initial weights and the same floating-point operations. Module and parameter names
-are those of the original code: its checkpoints load as they are.
+Normalisation. The runs of the article took m_w and s_w from the last 30 steps only and passed the older steps through
+asinh. A later pilot (LSTM, TOR and GR-KL Laplace, type-matched corpus, seeds 42-46) gave a lower error with the
+statistics of the whole window and no asinh (mean MAE over the five datasets about 2 % lower, 5/5 seeds, with both
+losses; removing asinh alone changed nothing), so the students here normalise with the whole window.
+
+Implementation note. ``Student`` is the base network and ``TakamotoStudent`` adds GR-KL's third head. They are built in
+the order of the original code, so a seed gives the same initial weights as in the runs of the article, and module and
+parameter names are the original ones (those checkpoints load, but they were trained with the last-30 + asinh
+normalisation).
 """
 
 import math
@@ -38,9 +43,8 @@ import torch.nn.functional as F
 from torch.nn.utils.rnn import pack_padded_sequence
 from torchdiffeq import odeint
 
-from distloss.config import HORIZON, MIN_CONTEXT
+from distloss.config import HORIZON
 
-W = MIN_CONTEXT
 LSTM_UNITS = 13
 STEPS_END = 8                     # the solver is asked for 9 points on [0, 1]; only z(1) is used
 SIGMA_MIN = 1e-3
@@ -113,7 +117,7 @@ class ODEBody(nn.Module):
 
 class Student(nn.Module):
     """The base network. ``forward(x)`` takes x (B, T, 1), T <= 60, left-padded with NaN, and returns
-    (y_last + s_w u_1, y_last + s_w u_2, sigma), each (B, H), in the units of x; with ``feature=True`` also h."""
+    (m_w + s_w u_1, m_w + s_w u_2, sigma), each (B, H), in the units of x; with ``feature=True`` also h."""
 
     def __init__(self, arch: str, horizon: int = HORIZON, floor: bool = False):
         super().__init__()
@@ -145,15 +149,12 @@ class Student(nn.Module):
         return recency_pool(z, b.score.weight, seen, self.log_slope.exp())
 
     def forward(self, x: torch.Tensor, feature: bool = False):
-        """(R_s, R_d, sigma) as changes from the last value (and the feature h with ``feature=True``)."""
+        """(R_s, R_d, sigma) as values (and the feature h with ``feature=True``)."""
         obs = ~torch.isnan(x)
         x0 = torch.nan_to_num(x)
         T = x.shape[1]
-        m = x0[:, T - W:, :].mean(dim=1, keepdim=True)                 # the last W steps are always observed
-        s = x0[:, T - W:, :].std(dim=1, keepdim=True, unbiased=False) + EPS_SD
+        m, s = _stats(x0, obs)                                           # every observed step of the window
         xn = (x0 - m) / s * obs                                          # padding becomes 0
-        if T > W:                                                        # older steps compressed with asinh
-            xn = torch.cat([torch.asinh(xn[:, :T - W]), xn[:, T - W:]], dim=1)
         if self.arch == "lstm" and bool(obs.all()):
             h = self.body(xn)
         elif self.arch == "lstm":                                        # start at the first observed step
@@ -166,22 +167,29 @@ class Student(nn.Module):
             t = torch.linspace(0.0, 1.0, STEPS_END + 1, device=xn.device, dtype=xn.dtype)
             h = odeint(self.body.odefunc, self.summary(xn, obs[:, :, 0]), t, method="dopri8", rtol=1e-3,
                        atol=1e-4)[-1]
-        last = xn[:, -1, :]
         m2, s2 = m[:, :, 0], s[:, :, 0]
         a1, a2 = self.head_1(h), self.head_2(h)
         sigma = (F.softplus(a2) + SIGMA_MIN) * s2
         if self.floor:
             sigma = torch.sqrt(torch.exp(2.0 * self.log_floor) + sigma ** 2)
-        out = ((last + a1) * s2 + m2, (last + a2) * s2 + m2, sigma)
+        out = (m2 + s2 * a1, m2 + s2 * a2, sigma)
         return (*out, h) if feature else out
 
 
+def _stats(x0: torch.Tensor, obs: torch.Tensor):
+    """(m_w, s_w), each (B, 1, 1): mean and standard deviation (1/n) of the observed steps of x0 (B, T, 1), whose
+    padding is 0 and marked False in obs."""
+    n = obs.sum(dim=1, keepdim=True).to(x0.dtype)
+    m = (x0 * obs).sum(dim=1, keepdim=True) / n
+    s = torch.sqrt((((x0 - m) * obs) ** 2).sum(dim=1, keepdim=True) / n) + EPS_SD
+    return m, s
+
+
 def window_stats(x: torch.Tensor):
-    """(y_last, m_w, s_w), each (B, 1), of windows x (B, T, 1): the last value and the mean and standard deviation of
-    the last 30 steps (always observed)."""
-    x0 = torch.nan_to_num(x[:, :, 0])
-    win = x0[:, -W:]
-    return x0[:, -1:], win.mean(dim=1, keepdim=True), win.std(dim=1, keepdim=True, unbiased=False) + EPS_SD
+    """(m_w, s_w), each (B, 1), of windows x (B, T, 1) left-padded with NaN: the mean and standard deviation of all
+    their observed steps (the units the students work in)."""
+    m, s = _stats(torch.nan_to_num(x), ~torch.isnan(x))
+    return m[:, :, 0], s[:, :, 0]
 
 
 class TakamotoStudent(nn.Module):
@@ -203,12 +211,10 @@ class TakamotoStudent(nn.Module):
     def forward(self, x: torch.Tensor):
         """(R_s, R_d, sigma), each (B, H), for windows x (B, T, 1), T <= 60, left-padded with NaN."""
         if not self.third_head:
-            rs, rd, sigma = self.inner(x)
-            last, m, _ = window_stats(x)
-            return rs + m - last, rd + m - last, sigma
+            return self.inner(x)
         rs, _, sigma, h = self.inner(x, feature=True)
-        last, m, s = window_stats(x)
-        return rs + m - last, m + s * self.head_3(h), sigma
+        m, s = window_stats(x)
+        return rs, m + s * self.head_3(h), sigma
 
 
 def make_student(arch: str, loss: str, horizon: int = HORIZON) -> TakamotoStudent:

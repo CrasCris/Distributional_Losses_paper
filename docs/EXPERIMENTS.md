@@ -9,7 +9,8 @@ Takamoto et al. (2020)**.
 
 | | |
 |---|---|
-| heads | read as values: R = m_w + s_w u (m_w, s_w: mean and standard deviation of the last 30 steps of the window). There is **no skip connection from the last observed value**: persistence is not built into the forecast |
+| normalisation | the window is expressed in units of m_w, s_w, the mean and standard deviation of **all its observed steps** (30 to 60), with no affine parameters and no asinh (RevIN without its affine part). The runs of the article used the last 30 steps and passed the older ones through asinh; see below |
+| heads | read as values: R = m_w + s_w u. There is **no skip connection from the last observed value**: persistence is not built into the forecast |
 | forecast, losses with a teacher | (R_s + R_d) / 2, the mean of the two heads |
 | forecast, controls without a teacher | R_s (there is no R_d to train) |
 | R_s | trained by the loss of each row (unchanged) |
@@ -73,12 +74,20 @@ article, so results with more seeds can be compared run by run with the publishe
 
 ## Equivalence with the original code
 
-With the same splits and fits, this package gives, for every student and loss, the same initial weights, outputs,
-forecasts, batch losses, gradients and TOR threshold as the code the article's runs were trained with (bit for bit, on
-CPU), and the checkpoints of those runs load as they are and give the same evaluation metrics (relative differences
-per series below 2e-6, most below 1e-13). The corpus code reproduces the original splits and the Laplace calibration
-fits exactly (the Gaussian and Johnson SU fits use the same code). On a GPU, training is deterministic for a given
-card, driver and library version.
+The window normalisation is the one change with respect to the code the article's runs were trained with. Those runs
+took m_w, s_w from the last 30 steps and passed the older steps through asinh; a later pilot (LSTM, TOR and GR-KL
+Laplace, type-matched corpus, Chronos-2, seeds 42-46, 300 epochs) found the statistics of the whole window better
+with both losses (mean MAE over the five datasets relative to persistence 0.849 -> 0.832 with TOR and 0.853 -> 0.836
+with GR-KL Laplace, 5/5 seeds, also lower on the validation series), while removing asinh alone changed nothing
+(±0.2 %). This package normalises with the whole window, as in that pilot; the pilot did not include the ODE student.
+The GR-KL calibration still uses the standard deviation of the last 30 steps as its scale covariate, as before.
+
+Everything else is unchanged: with the same splits and fits, this package gives, for every student and loss, the
+same initial weights, batch order, losses and TOR threshold as the original code (checked bit for bit on CPU before
+the change of normalisation), and the corpus code reproduces the original splits and the Laplace calibration fits
+exactly (the Gaussian and Johnson SU fits use the same code). The checkpoints of the article load as they are (same
+module and parameter names), but they were trained with the old normalisation and do not reproduce its metrics with
+this code. On a GPU, training is deterministic for a given card, driver and library version.
 
 ## Compute
 

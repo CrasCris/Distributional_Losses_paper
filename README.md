@@ -7,7 +7,8 @@ Johnson SU family) on windows of up to 60 steps and a horizon of seven steps, an
 healthcare datasets (COVID-19, heart rate, acute respiratory infections, births, emergency visits).
 
 Every student is trained and forecasts **as in Takamoto et al. (2020)**: the heads predict the value itself
-(R = m_w + s_w u, with no skip connection from the last observed value), the forecast is the mean of the two heads,
+(R = m_w + s_w u, with m_w, s_w the mean and standard deviation of the whole observed window and no skip connection
+from the last observed value), the forecast is the mean of the two heads,
 (R_s + R_d) / 2, R_d imitates the teacher with Takamoto's L_D, and TOR uses a single outlier threshold. The details,
 the conditions and the names are in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 
